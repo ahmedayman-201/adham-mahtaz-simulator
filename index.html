@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Adham Mahtaz Simulator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            background: #050609;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            position: fixed;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: -webkit-optimize-contrast;
+        }
+
+        /* ---------------- TOP HUD ---------------- */
+        #hud {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: max(14px, env(safe-area-inset-top)) 16px 0 16px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .pill {
+            background: rgba(10,12,20,0.6);
+            border: 1px solid rgba(255,255,255,0.08);
+            backdrop-filter: blur(8px);
+            border-radius: 14px;
+            padding: 8px 14px;
+            color: #E7ECF5;
+            font-weight: 700;
+            font-size: 15px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.35);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .pill .dot {
+            width: 8px; height: 8px; border-radius: 50%;
+        }
+        #score-pill .dot { background: #FFD23F; box-shadow: 0 0 8px #FFD23F; }
+        #level-pill .dot { background: #4ADE80; box-shadow: 0 0 8px #4ADE80; }
+        #score-val { color: #FFD23F; }
+        #level-val { color: #4ADE80; }
+
+        /* ---------------- SLAP OVERLAY ---------------- */
+        #slap-flash {
+            position: absolute;
+            inset: 0;
+            background: #FF1E3C;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 18;
+            mix-blend-mode: screen;
+        }
+        #slap-text {
+            position: absolute;
+            top: 42%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0) rotate(-8deg);
+            color: #FFE5E5;
+            font-size: clamp(28px, 7vw, 56px);
+            font-weight: 900;
+            text-align: center;
+            text-shadow: 0 0 18px #FF3366, 3px 3px 0px #7A0E1F, -2px -2px 0 #7A0E1F;
+            opacity: 0;
+            transition: transform 0.18s cubic-bezier(0.175, 0.885, 0.32, 1.4), opacity 0.15s;
+            pointer-events: none;
+            z-index: 20;
+            direction: rtl;
+            letter-spacing: 1px;
+        }
+        #slap-text.active {
+            transform: translate(-50%, -50%) scale(1) rotate(-4deg);
+            opacity: 1;
+        }
+        #slap-sub {
+            position: absolute;
+            top: 56%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #FFD9D9;
+            font-size: clamp(13px, 3vw, 17px);
+            font-weight: 600;
+            opacity: 0;
+            transition: opacity 0.3s ease 0.15s;
+            pointer-events: none;
+            z-index: 20;
+            direction: rtl;
+            text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+        }
+        #slap-sub.active { opacity: 0.92; }
+
+        /* ---------------- LEVEL UP TOAST ---------------- */
+        #levelup-toast {
+            position: absolute;
+            top: 18%;
+            left: 50%;
+            transform: translate(-50%, -20px) scale(0.85);
+            background: linear-gradient(135deg, rgba(74,222,128,0.18), rgba(10,12,20,0.85));
+            border: 1px solid rgba(74,222,128,0.4);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 14px 26px;
+            color: #C6FFDD;
+            font-weight: 800;
+            font-size: clamp(16px, 4vw, 22px);
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 19;
+            transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
+            box-shadow: 0 8px 30px rgba(74,222,128,0.15);
+            direction: rtl;
+        }
+        #levelup-toast.active {
+            transform: translate(-50%, 0) scale(1);
+            opacity: 1;
+        }
+
+        /* ---------------- START SCREEN ---------------- */
+        #start-screen, #pause-overlay {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at 50% 20%, #161A2C 0%, #060710 70%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            text-align: center;
+            padding: 20px;
+        }
+        #pause-overlay { display: none; background: rgba(4,5,10,0.88); }
+        .title-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+        #game-title {
+            font-size: clamp(34px, 9vw, 64px);
+            font-weight: 900;
+            color: #fff;
+            letter-spacing: 1px;
+            line-height: 1.05;
+            text-shadow: 0 0 30px rgba(255,77,109,0.45);
+            direction: rtl;
+        }
+        #game-title .accent { color: #FF4D6D; }
+        #game-subtitle {
+            margin-top: 10px;
+            color: #8B93A7;
+            font-size: clamp(13px, 3vw, 16px);
+            font-weight: 600;
+            direction: rtl;
+            max-width: 420px;
+            line-height: 1.6;
+        }
+        .sprite-preview {
+            margin: 8px 0 26px;
+            display: flex;
+            gap: 26px;
+            align-items: flex-end;
+        }
+        .sprite-preview canvas {
+            image-rendering: pixelated;
+            width: 88px;
+            height: 88px;
+        }
+        #play-btn {
+            background: linear-gradient(135deg, #FF4D6D, #C9184A);
+            border: none;
+            color: #fff;
+            font-size: clamp(18px, 4vw, 22px);
+            font-weight: 800;
+            padding: 16px 52px;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(255,77,109,0.4), inset 0 -3px 0 rgba(0,0,0,0.2);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            direction: rtl;
+            letter-spacing: 0.5px;
+        }
+        #play-btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 4px 16px rgba(255,77,109,0.35), inset 0 -3px 0 rgba(0,0,0,0.2);
+        }
+        #controls-hint {
+            margin-top: 22px;
+            color: #5C6478;
+            font-size: 13px;
+            direction: rtl;
+        }
+        #pause-overlay h2 {
+            color: #fff;
+            font-size: clamp(26px, 6vw, 38px);
+            margin-bottom: 18px;
+            direction: rtl;
+        }
+        #pause-overlay .stat-row {
+            color: #9AA3B8;
+            font-size: 15px;
+            margin-bottom: 22px;
+            direction: rtl;
+        }
+
+        /* ---------------- MOBILE D-PAD ---------------- */
+        #dpad {
+            position: absolute;
+            bottom: max(26px, env(safe-area-inset-bottom));
+            right: 22px;
+            width: 168px;
+            height: 168px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 6px;
+            z-index: 10;
+            touch-action: none;
+        }
+        .dpad-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1.5px solid rgba(255, 255, 255, 0.16);
+            border-radius: 14px;
+            backdrop-filter: blur(6px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: rgba(255,255,255,0.55);
+            font-size: 22px;
+            touch-action: none;
+        }
+        .dpad-btn.pressed {
+            background: rgba(255, 77, 109, 0.35);
+            border-color: rgba(255, 77, 109, 0.7);
+            color: #fff;
+        }
+        #up { grid-column: 2; grid-row: 1; }
+        #left { grid-column: 1; grid-row: 2; }
+        #right { grid-column: 3; grid-row: 2; }
+        #down { grid-column: 2; grid-row: 3; }
+
+        #pause-btn {
+            flex-shrink: 0;
+            width: 38px; height: 38px;
+            border-radius: 50%;
+            background: rgba(10,12,20,0.6);
+            border: 1px solid rgba(255,255,255,0.08);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #E7ECF5;
+            font-size: 16px;
+            cursor: pointer;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.35);
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            #dpad { opacity: 0.0; pointer-events: none; }
+        }
+
+        .hidden-fade {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+        <div style="display:flex; align-items:center; gap:10px; pointer-events:auto;">
+            <div id="pause-btn">❚❚</div>
+            <div class="pill" id="score-pill"><span class="dot"></span>Score: <span id="score-val">0</span></div>
+        </div>
+        <div class="pill" id="level-pill">Level <span id="level-val">1</span></div>
+    </div>
+
+    <div id="slap-flash"></div>
+    <div id="slap-text">طـاااخ! 🖐️💥</div>
+    <div id="slap-sub">رجعت تاني من بداية المستوى</div>
+    <div id="levelup-toast">المستوى التالي! 🔥</div>
+
+    <div id="start-screen">
+        <div class="title-wrap">
+            <div id="game-title">أدهم <span class="accent">مهتز</span><br>سيميوليتور</div>
+            <div id="game-subtitle">اتسلل، اجمع الفلوس، واهرب من البنات قبل ما يلحقوك... ولو لحقوك هتاخد طاخ مضمونة 😅</div>
+        </div>
+        <div class="sprite-preview">
+            <canvas id="preview-player" width="64" height="64"></canvas>
+            <canvas id="preview-enemy" width="64" height="64"></canvas>
+        </div>
+        <button id="play-btn">يلا بينا 🚀</button>
+        <div id="controls-hint">استخدم الأسهم أو WASD للحركة • أو الدائرة في الموبايل</div>
+    </div>
+
+    <div id="pause-overlay">
+        <h2>وقفنا شوية</h2>
+        <div class="stat-row">المستوى <span id="pause-level">1</span> • سكور <span id="pause-score">0</span></div>
+        <button id="resume-btn" style="background: linear-gradient(135deg, #4ADE80, #22A35A); border:none; color:#06140A; font-weight:800; font-size:18px; padding:14px 44px; border-radius:50px; cursor:pointer; margin-bottom:14px; direction:rtl;">كمّل اللعب</button>
+        <button id="restart-from-pause-btn" style="background: rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#E7ECF5; font-weight:700; font-size:15px; padding:12px 36px; border-radius:50px; cursor:pointer; direction:rtl;">ابدأ من جديد</button>
+    </div>
+
+    <div id="dpad">
+        <div class="dpad-btn" id="up">▲</div>
+        <div class="dpad-btn" id="left">◀</div>
+        <div class="dpad-btn" id="right">▶</div>
+        <div class="dpad-btn" id="down">▼</div>
+    </div>
+
+<script>
+/**
+ * =====================================================================
+ *  ADHAM MAHTAZ SIMULATOR
+ *  Pixel-art stealth-chase game. Infinite procedurally-tougher levels.
+ *  Losing (caught) restarts the CURRENT level from its start position.
+ * =====================================================================
+ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha: false });
+ctx.imageSmoothingEnabled = false;
+
+const uiScore = document.getElementById('score-val');
+const uiLevel = document.getElementById('level-val');
+const slapFlash = document.getElementById('slap-flash');
+const slapText = document.getElementById('slap-text');
+const slapSub = document.getElementById('slap-sub');
+const levelUpToast = document.getElementById('levelup-toast');
+const startScreen = document.getElementById('start-screen');
+const pauseOverlay = document.getElementById('pause-overlay');
+const pauseBtn = document.getElementById('pause-btn');
+const resumeBtn = document.getElementById('resume-btn');
+const restartFromPauseBtn = document.getElementById('restart-from-pause-btn');
+const playBtn = document.getElementById('play-btn');
+
+let W, H, DPR;
+let lastTime = 0;
+let gameState = 'MENU'; // MENU, PLAYING, SLAPPED, PAUSED
+let slapTimer = 0;
+let score = 0;
+let level = 1;
+let screenShake = 0;
+let slapHandScale = 0;
+let globalTime = 0;
+
+const lightCanvas = document.createElement('canvas');
+const lightCtx = lightCanvas.getContext('2d');
+
+function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    lightCanvas.width = W * DPR;
+    lightCanvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    lightCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ===================== INPUT ===================== */
+const keys = { w:false, a:false, s:false, d:false, ArrowUp:false, ArrowLeft:false, ArrowDown:false, ArrowRight:false };
+window.addEventListener('keydown', e => {
+    if(keys.hasOwnProperty(e.key)) { keys[e.key] = true; e.preventDefault(); }
+    if(e.key === 'Escape') togglePause();
+});
+window.addEventListener('keyup', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+
+const bindDpad = (id, keyName) => {
+    const el = document.getElementById(id);
+    const press = (e) => { e.preventDefault(); keys[keyName] = true; el.classList.add('pressed'); };
+    const release = (e) => { e.preventDefault(); keys[keyName] = false; el.classList.remove('pressed'); };
+    el.addEventListener('touchstart', press, {passive:false});
+    el.addEventListener('touchend', release, {passive:false});
+    el.addEventListener('touchcancel', release, {passive:false});
+    el.addEventListener('mousedown', press);
+    el.addEventListener('mouseup', release);
+    el.addEventListener('mouseleave', release);
+};
+bindDpad('up', 'ArrowUp'); bindDpad('down', 'ArrowDown');
+bindDpad('left', 'ArrowLeft'); bindDpad('right', 'ArrowRight');
+
+/* ===================== PIXEL SPRITE ENGINE =====================
+   Sprites are drawn from small pixel-grid templates (8x10 or similar)
+   onto an offscreen canvas, scaled up with crisp pixel edges, then
+   blitted into the world. This is cheap, fast, and gives a clean
+   "pixel art" identity to every character.
+================================================================== */
+
+function makeSpriteSheet(grid, palette, px) {
+    // grid: array of rows, each a string of chars; palette maps char->color (or null = transparent)
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const sheet = document.createElement('canvas');
+    sheet.width = cols; sheet.height = rows;
+    const sctx = sheet.getContext('2d');
+    for(let r=0; r<rows; r++) {
+        for(let c=0; c<cols; c++) {
+            const ch = grid[r][c];
+            const color = palette[ch];
+            if(color) {
+                sctx.fillStyle = color;
+                sctx.fillRect(c, r, 1, 1);
+            }
+        }
+    }
+    return sheet;
+}
+
+// ---- Player sprite: "Adham" - black hoodie, dark skin, two walk frames + idle ----
+const PLAYER_PALETTE = {
+    'H': '#0B0D12',   // hood/hair black
+    'h': '#15181F',   // hood shade
+    'S': '#5C3A21',   // skin
+    's': '#46290F',   // skin shade
+    'B': '#1A1C24',   // body/hoodie black
+    'b': '#0F1116',   // body shade
+    'Z': '#2B3340',   // zipper/seam highlight
+    'E': '#F4F4F4',   // eyes white
+    'P': '#2E86FF',   // pen glow (accessory - he's the one with the pen!)
+    'p': '#155ECC',
+};
+const PLAYER_FRAME_DOWN_0 = [
+    "..HHHHHH..",
+    ".HHHHHHHH.",
+    ".HhSSSSh..",
+    ".HSSESSE..",
+    "..SSssSS..",
+    "..BBBBBB..",
+    ".BBbZbBB..",
+    ".BBbZbBB..",
+    "..Bb..bB..",
+    "..bb..bb..",
+];
+const PLAYER_FRAME_DOWN_1 = [
+    "..HHHHHH..",
+    ".HHHHHHHH.",
+    ".HhSSSSh..",
+    ".HSSESSE..",
+    "..SSssSS..",
+    "..BBBBBB..",
+    ".BBbZbBB..",
+    ".BBbZbBB..",
+    "..bB..Bb..",
+    "..bb..bb..",
+];
+const PLAYER_FRAME_SIDE_0 = [
+    "..HHHHH...",
+    ".HHHHHHH..",
+    ".HhSSSh...",
+    ".HSSEsP...",
+    "..Sssh....",
+    "..BBBBB...",
+    ".BBbZBB...",
+    ".BBbZBB...",
+    "..Bb.bB...",
+    "..bb.bb...",
+];
+const PLAYER_FRAME_SIDE_1 = [
+    "..HHHHH...",
+    ".HHHHHHH..",
+    ".HhSSSh...",
+    ".HSSEsP...",
+    "..Sssh....",
+    "..BBBBB...",
+    ".BBbZBB...",
+    ".BBbZBB...",
+    "..bB.Bb...",
+    "..bb.bb...",
+];
+
+// ---- Enemy sprite: "girls" chasing - bright clothing, ponytail, two walk frames ----
+function makeEnemyFrames(hairColor, outfitColor, outfitShade) {
+    const palette = {
+        'H': hairColor[0], 'h': hairColor[1],
+        'S': '#FCD7A8', 's': '#E8B888',
+        'B': outfitColor, 'b': outfitShade,
+        'E': '#1A1A1A',
+        'R': '#FF6FA5', // blush / bow accent
+    };
+    const down0 = [
+        "..HHHHHH..",
+        ".HHHHHHHH.",
+        ".HSSSSSSH.",
+        "..SEsSEs..",
+        "..SSRSSS..",
+        "..BBBBBB..",
+        ".BBBBBBBB.",
+        ".BBbBBbBB.",
+        "..Bb..bB..",
+        "..bb..bb..",
+    ];
+    const down1 = [
+        "..HHHHHH..",
+        ".HHHHHHHH.",
+        ".HSSSSSSH.",
+        "..SEsSEs..",
+        "..SSRSSS..",
+        "..BBBBBB..",
+        ".BBBBBBBB.",
+        ".BBbBBbBB.",
+        "..bB..Bb..",
+        "..bb..bb..",
+    ];
+    const side0 = [
+        ".HHHHH....",
+        "HHHHHHH...",
+        ".HSSSH....",
+        "..SEsR....",
+        "..SSsh....",
+        "..BBBBB...",
+        ".BBBBBBB..",
+        ".BBbBBbB..",
+        "..Bb.bB...",
+        "..bb.bb...",
+    ];
+    const side1 = [
+        ".HHHHH....",
+        "HHHHHHH...",
+        ".HSSSH....",
+        "..SEsR....",
+        "..SSsh....",
+        "..BBBBB...",
+        ".BBBBBBB..",
+        ".BBbBBbB..",
+        "..bB.Bb...",
+        "..bb.bb...",
+    ];
+    return {
+        down: [makeSpriteSheet(down0, palette, 1), makeSpriteSheet(down1, palette, 1)],
+        side: [makeSpriteSheet(side0, palette, 1), makeSpriteSheet(side1, palette, 1)],
+    };
+}
+
+const playerSheets = {
+    down: [makeSpriteSheet(PLAYER_FRAME_DOWN_0, PLAYER_PALETTE, 1), makeSpriteSheet(PLAYER_FRAME_DOWN_1, PLAYER_PALETTE, 1)],
+    side: [makeSpriteSheet(PLAYER_FRAME_SIDE_0, PLAYER_PALETTE, 1), makeSpriteSheet(PLAYER_FRAME_SIDE_1, PLAYER_PALETTE, 1)],
+};
+
+const ENEMY_COLOR_SETS = [
+    { hair: ['#3A1B0E', '#23100A'], outfit: '#F43F5E', shade: '#B82846' }, // red dress, brown hair
+    { hair: ['#1A1A1A', '#0D0D0D'], outfit: '#8B5CF6', shade: '#6232C9' }, // purple, black hair
+    { hair: ['#7A4A1E', '#5A3413'], outfit: '#14B8A6', shade: '#0D8276' }, // teal, auburn hair
+    { hair: ['#D6A33B', '#B07F22'], outfit: '#FB923C', shade: '#C2641A' }, // orange, blonde hair
+    { hair: ['#5C2A0E', '#3D1B08'], outfit: '#38BDF8', shade: '#1E8FC4' }, // sky blue, dark red hair
+];
+const enemySheetsCache = ENEMY_COLOR_SETS.map(c => makeEnemyFrames(c.hair, c.outfit, c.shade));
+
+function drawSprite(ctx, sheets, dir, frame, x, y, scale, facingFlip) {
+    const sheet = sheets[dir][frame];
+    const w = sheet.width * scale;
+    const h = sheet.height * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    if(facingFlip) ctx.scale(-1, 1);
+    ctx.drawImage(sheet, -w/2, -h/2, w, h);
+    ctx.restore();
+}
+
+/* ===================== LEVEL / MAP GENERATION =====================
+   Levels are procedurally generated mazes that scale in size and
+   enemy count/speed with the current level number, ensuring
+   "infinite" progressively-harder gameplay.
+================================================================= */
+
+const tileSize = 56;
+let mapGrid = [];
+let mapW = 0, mapH = 0;
+let camera = { x: 0, y: 0 };
+let particles = [];
+let floatingTexts = [];
+
+function generateMaze(cols, rows) {
+    // Ensure odd dimensions for clean maze carving
+    cols = cols % 2 === 0 ? cols + 1 : cols;
+    rows = rows % 2 === 0 ? rows + 1 : rows;
+    const grid = Array.from({length: rows}, () => Array(cols).fill(1));
+
+    function carve(cx, cy) {
+        grid[cy][cx] = 0;
+        const dirs = [[0,-2],[0,2],[-2,0],[2,0]];
+        for(let i=dirs.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [dirs[i],dirs[j]]=[dirs[j],dirs[i]]; }
+        for(const [dx,dy] of dirs) {
+            const nx = cx+dx, ny = cy+dy;
+            if(nx>0 && ny>0 && nx<cols-1 && ny<rows-1 && grid[ny][nx]===1) {
+                grid[cy+dy/2][cx+dx/2] = 0;
+                carve(nx, ny);
+            }
+        }
+    }
+    carve(1,1);
+
+    // Open up extra connections for a less corridor-only feel (easier sightlines but more loops)
+    const extraOpenings = Math.floor((cols*rows) * 0.06);
+    for(let i=0; i<extraOpenings; i++) {
+        const x = 1 + Math.floor(Math.random()*(cols-2));
+        const y = 1 + Math.floor(Math.random()*(rows-2));
+        if(grid[y][x] === 1) {
+            // only open if it connects two open spaces (avoid carving solid blocks of border)
+            const neighborsOpen =
+                (grid[y-1]?.[x]===0?1:0) + (grid[y+1]?.[x]===0?1:0) +
+                (grid[y]?.[x-1]===0?1:0) + (grid[y]?.[x+1]===0?1:0);
+            if(neighborsOpen >= 2) grid[y][x] = 0;
+        }
+    }
+
+    return grid;
+}
+
+function isWall(x, y, r) {
+    let checkPts = [
+        {cx: x-r, cy: y}, {cx: x+r, cy: y},
+        {cx: x, cy: y-r}, {cx: x, cy: y+r}
+    ];
+    for(let pt of checkPts) {
+        let c = Math.floor(pt.cx / tileSize);
+        let r_idx = Math.floor(pt.cy / tileSize);
+        if(r_idx<0 || c<0 || r_idx>=mapGrid.length || c>=mapGrid[0].length || mapGrid[r_idx][c] === 1) return true;
+    }
+    return false;
+}
+
+function findOpenSpots(count, minDistFromPoint, point) {
+    const spots = [];
+    for(let r=1; r<mapGrid.length-1; r++) {
+        for(let c=1; c<mapGrid[0].length-1; c++) {
+            if(mapGrid[r][c] === 0) {
+                const wx = c*tileSize + tileSize/2;
+                const wy = r*tileSize + tileSize/2;
+                if(!point || Math.hypot(wx-point.x, wy-point.y) > minDistFromPoint) {
+                    spots.push({x: wx, y: wy});
+                }
+            }
+        }
+    }
+    // shuffle
+    for(let i=spots.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [spots[i],spots[j]]=[spots[j],spots[i]]; }
+    return spots.slice(0, count);
+}
+
+function buildPatrolPath(startSpot, maxSteps) {
+    // Random walk along open tiles to build a patrol loop (back and forth)
+    const path = [startSpot];
+    let cx = Math.floor(startSpot.x / tileSize), cy = Math.floor(startSpot.y / tileSize);
+    let lastDir = null;
+    for(let i=0; i<maxSteps; i++) {
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+        for(let k=dirs.length-1;k>0;k--){ const j=Math.floor(Math.random()*(k+1)); [dirs[k],dirs[j]]=[dirs[j],dirs[k]]; }
+        let moved = false;
+        for(const [dx,dy] of dirs) {
+            if(lastDir && dx === -lastDir[0] && dy === -lastDir[1] && Math.random() < 0.7) continue;
+            const nx = cx+dx, ny = cy+dy;
+            if(ny>=0 && nx>=0 && ny<mapGrid.length && nx<mapGrid[0].length && mapGrid[ny][nx]===0) {
+                cx = nx; cy = ny; lastDir = [dx,dy];
+                path.push({x: cx*tileSize+tileSize/2, y: cy*tileSize+tileSize/2});
+                moved = true;
+                break;
+            }
+        }
+        if(!moved) break;
+    }
+    if(path.length < 2) path.push({x: startSpot.x + tileSize, y: startSpot.y});
+    return path;
+}
+
+/* ===================== ENTITIES ===================== */
+
+const PLAYER_START_BUFFER = 1.5; // tiles from corner
+
+class Player {
+    constructor() {
+        this.x = 0; this.y = 0;
+        this.startX = 0; this.startY = 0;
+        this.vx = 0; this.vy = 0;
+        this.speed = 235;
+        this.radius = 16;
+        this.dir = 'down'; // 'down' or 'side'
+        this.flip = false;
+        this.animFrame = 0;
+        this.animTimer = 0;
+        this.moving = false;
+        this.trail = [];
+    }
+    setStart(x, y) {
+        this.startX = x; this.startY = y;
+        this.respawn();
+    }
+    respawn() {
+        this.x = this.startX;
+        this.y = this.startY;
+        this.vx = 0; this.vy = 0;
+        this.dir = 'down';
+        this.flip = false;
+        this.trail = [];
+    }
+    update(dt) {
+        if(gameState !== 'PLAYING') return;
+
+        let dx = 0; let dy = 0;
+        if(keys.w || keys.ArrowUp) dy -= 1;
+        if(keys.s || keys.ArrowDown) dy += 1;
+        if(keys.a || keys.ArrowLeft) dx -= 1;
+        if(keys.d || keys.ArrowRight) dx += 1;
+
+        const len = Math.hypot(dx, dy);
+        this.moving = len > 0;
+        if(len > 0) {
+            dx /= len; dy /= len;
+            if(Math.abs(dx) > Math.abs(dy)) {
+                this.dir = 'side';
+                this.flip = dx < 0;
+            } else {
+                this.dir = 'down';
+                this.flip = false;
+            }
+        }
+
+        this.vx += (dx * this.speed - this.vx) * 16 * dt;
+        this.vy += (dy * this.speed - this.vy) * 16 * dt;
+
+        let nx = this.x + this.vx * dt;
+        let ny = this.y + this.vy * dt;
+
+        if(!isWall(nx, this.y, this.radius)) this.x = nx; else this.vx = 0;
+        if(!isWall(this.x, ny, this.radius)) this.y = ny; else this.vy = 0;
+
+        // animation timing scales with actual speed for natural foot-fall feel
+        const speedMag = Math.hypot(this.vx, this.vy);
+        if(this.moving && speedMag > 5) {
+            this.animTimer += dt * (4 + speedMag * 0.02);
+            if(this.animTimer >= 1) {
+                this.animTimer = 0;
+                this.animFrame = 1 - this.animFrame;
+            }
+            // trail particles while running for a sense of speed
+            if(Math.random() < 0.35) {
+                this.trail.push({x: this.x, y: this.y, life: 0.35});
+            }
+        } else {
+            this.animFrame = 0;
+        }
+
+        for(let i=this.trail.length-1;i>=0;i--) {
+            this.trail[i].life -= dt * 2.2;
+            if(this.trail[i].life <= 0) this.trail.splice(i,1);
+        }
+    }
+    draw(ctx) {
+        // soft trail
+        for(const t of this.trail) {
+            ctx.globalAlpha = Math.max(0, t.life) * 0.25;
+            ctx.fillStyle = '#2E86FF';
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, 10, 0, Math.PI*2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // contact shadow (squash ellipse) gives grounding + depth
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(this.x, this.y + 18, 14, 5, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        const bob = this.moving ? Math.abs(Math.sin(globalTime*10)) * 2 : Math.sin(globalTime*2)*0.6;
+        drawSprite(ctx, playerSheets, this.dir, this.animFrame, this.x, this.y - 8 - bob, 3.4, this.flip);
+    }
+}
+
+class Enemy {
+    constructor(pts, colorSet, speed, visionRange) {
+        this.path = pts;
+        this.targetIdx = 1 % pts.length;
+        this.x = pts[0].x;
+        this.y = pts[0].y;
+        this.speed = speed;
+        this.baseSpeed = speed;
+        this.dir = 'down';
+        this.flip = false;
+        this.animFrame = 0;
+        this.animTimer = 0;
+        this.angle = 0;
+        this.sheets = colorSet;
+        this.visionRange = visionRange;
+        this.visionFov = Math.PI * 0.46;
+        this.alertLevel = 0; // 0 = patrol, 1 = noticing (grows), triggers slap at max
+        this.state = 'patrol';
+        this.pauseTimer = 0;
+    }
+    update(dt, player) {
+        if(gameState !== 'PLAYING') return;
+
+        // Determine target movement
+        let target = this.path[this.targetIdx];
+        let dx = target.x - this.x;
+        let dy = target.y - this.y;
+        let dist = Math.hypot(dx, dy);
+
+        if(this.pauseTimer > 0) {
+            this.pauseTimer -= dt;
+        } else if(dist < 6) {
+            this.targetIdx = (this.targetIdx + 1) % this.path.length;
+            if(Math.random() < 0.15) this.pauseTimer = 0.4 + Math.random()*0.5; // occasional idle look-around
+        } else {
+            const moveAngle = Math.atan2(dy, dx);
+            this.angle = moveAngle;
+            this.x += Math.cos(moveAngle) * this.speed * dt;
+            this.y += Math.sin(moveAngle) * this.speed * dt;
+
+            if(Math.abs(Math.cos(moveAngle)) > Math.abs(Math.sin(moveAngle))) {
+                this.dir = 'side';
+                this.flip = Math.cos(moveAngle) < 0;
+            } else {
+                this.dir = 'down';
+            }
+        }
+
+        // walk animation
+        const moving = this.pauseTimer <= 0 && dist >= 6;
+        if(moving) {
+            this.animTimer += dt * (5 + this.speed*0.01);
+            if(this.animTimer >= 1) { this.animTimer = 0; this.animFrame = 1 - this.animFrame; }
+        } else {
+            this.animFrame = 0;
+        }
+
+        // Vision check against player
+        const pdx = player.x - this.x;
+        const pdy = player.y - this.y;
+        const pdist = Math.hypot(pdx, pdy);
+        let seesPlayer = false;
+        if(pdist < this.visionRange) {
+            const angleToPlayer = Math.atan2(pdy, pdx);
+            let angleDiff = Math.abs(this.angle - angleToPlayer);
+            while(angleDiff > Math.PI) angleDiff = Math.PI*2 - angleDiff;
+            if(angleDiff < this.visionFov/2) {
+                const steps = 10;
+                let blocked = false;
+                for(let i=1;i<=steps;i++) {
+                    const tx = this.x + (pdx*(i/steps));
+                    const ty = this.y + (pdy*(i/steps));
+                    if(isWall(tx, ty, 1)) { blocked = true; break; }
+                }
+                if(!blocked) seesPlayer = true;
+            }
+        }
+        if(pdist < 28) seesPlayer = true; // bump contact always counts
+
+        this.seesPlayer = seesPlayer;
+
+        if(seesPlayer) {
+            this.alertLevel = Math.min(1, this.alertLevel + dt * 2.2);
+        } else {
+            this.alertLevel = Math.max(0, this.alertLevel - dt * 1.4);
+        }
+
+        return this.alertLevel >= 1;
+    }
+    draw(ctx) {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(this.x, this.y + 16, 13, 5, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        const bob = Math.abs(Math.sin(globalTime*9 + this.x)) * 1.6;
+        drawSprite(ctx, this.sheets, this.dir, this.animFrame, this.x, this.y - 8 - bob, 3.2, this.flip);
+
+        // Alert indicator above head
+        if(this.alertLevel > 0.05) {
+            ctx.save();
+            ctx.translate(this.x, this.y - 34);
+            ctx.globalAlpha = Math.min(1, this.alertLevel * 1.3);
+            ctx.font = '16px sans-serif';
+            ctx.textAlign = 'center';
+            if(this.alertLevel < 0.99) {
+                ctx.fillStyle = '#FFD23F';
+                ctx.fillText('?', 0, 0);
+            } else {
+                ctx.fillStyle = '#FF3B5C';
+                ctx.fillText('!', 0, 0);
+            }
+            ctx.restore();
+        }
+    }
+    drawVision(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+
+        const alertColor = this.seesPlayer
+            ? `rgba(255, 80, 90, ${0.18 + this.alertLevel*0.18})`
+            : 'rgba(255, 255, 255, 0.10)';
+
+        let grad = ctx.createRadialGradient(0, 0, 0, 0, 0, this.visionRange);
+        grad.addColorStop(0, alertColor);
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        ctx.arc(0, 0, this.visionRange, -this.visionFov/2, this.visionFov/2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class Item {
+    constructor(x, y, type) {
+        this.x = x; this.y = y;
+        this.type = type; // 0=Cash, 1=Phone, 2=Headphones
+        this.collected = false;
+        this.bobOffset = Math.random()*Math.PI*2;
+        this.scale = 1;
+    }
+    update(dt) {
+        if(this.collected && this.scale > 0) {
+            this.scale -= dt * 6;
+        }
+    }
+    draw(ctx, time) {
+        if(this.collected && this.scale <= 0) return;
+        let floatY = Math.sin(time * 3 + this.bobOffset) * 5;
+        ctx.save();
+        ctx.translate(this.x, this.y + floatY);
+        ctx.scale(this.scale, this.scale);
+        ctx.rotate(Math.sin(time*2 + this.bobOffset)*0.06);
+
+        if(this.type === 0) { // Cash
+            ctx.fillStyle = '#22C55E';
+            ctx.strokeStyle = '#14532D';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-10, -6, 20, 12, 2);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#166534';
+            ctx.beginPath();
+            ctx.arc(0, 0, 4, 0, Math.PI*2);
+            ctx.fill();
+        } else if (this.type === 1) { // Phone
+            ctx.fillStyle = '#0F172A';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(-6, -10, 12, 20, 2);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#38BDF8';
+            ctx.fillRect(-4, -7, 8, 14);
+        } else { // Headphones
+            ctx.strokeStyle = '#F1F5F9';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, -2, 8, Math.PI, 0);
+            ctx.stroke();
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.arc(-8, -2, 4, 0, Math.PI*2);
+            ctx.arc(8, -2, 4, 0, Math.PI*2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+/* ===================== LEVEL MANAGEMENT ===================== */
+
+let player = new Player();
+let enemies = [];
+let items = [];
+let exitSpot = null;
+let levelStartPoint = null;
+
+function difficultyForLevel(lvl) {
+    return {
+        cols: Math.min(23 + lvl * 2, 51) | 1,
+        rows: Math.min(15 + Math.floor(lvl * 1.4), 35) | 1,
+        enemyCount: Math.min(2 + Math.floor(lvl * 0.7), 12),
+        enemySpeedBase: Math.min(85 + lvl * 7, 230),
+        visionRange: Math.min(150 + lvl * 6, 260),
+        itemCount: Math.min(10 + lvl, 26),
+    };
+}
+
+function buildLevel(lvl) {
+    const diff = difficultyForLevel(lvl);
+    mapGrid = generateMaze(diff.cols, diff.rows);
+    mapW = mapGrid[0].length * tileSize;
+    mapH = mapGrid.length * tileSize;
+
+    const startSpot = { x: tileSize*1.5, y: tileSize*1.5 };
+    levelStartPoint = startSpot;
+    player.setStart(startSpot.x, startSpot.y);
+
+    // Items
+    const itemSpots = findOpenSpots(diff.itemCount, 0, null).filter(s => Math.hypot(s.x-startSpot.x, s.y-startSpot.y) > tileSize*1.2);
+    items = itemSpots.map((s, i) => new Item(s.x, s.y, i % 3));
+
+    // Enemies: patrol paths far enough from player start
+    enemies = [];
+    const minDist = tileSize * 3;
+    const enemySpots = findOpenSpots(diff.enemyCount, minDist, startSpot);
+    for(let i=0; i<enemySpots.length; i++) {
+        const path = buildPatrolPath(enemySpots[i], 10 + Math.floor(Math.random()*10));
+        const colorSet = enemySheetsCache[i % enemySheetsCache.length];
+        const speedJitter = diff.enemySpeedBase * (0.85 + Math.random()*0.3);
+        enemies.push(new Enemy(path, colorSet, speedJitter, diff.visionRange));
+    }
+
+    particles = [];
+    floatingTexts = [];
+
+    uiLevel.innerText = lvl;
+    document.getElementById('pause-level').innerText = lvl;
+}
+
+function restartCurrentLevel() {
+    player.respawn();
+    for(const e of enemies) {
+        e.x = e.path[0].x; e.y = e.path[0].y;
+        e.targetIdx = 1 % e.path.length;
+        e.alertLevel = 0;
+        e.pauseTimer = 0;
+    }
+    for(const it of items) { it.collected = false; it.scale = 1; }
+    particles = [];
+}
+
+function nextLevel() {
+    level++;
+    score += 250; // level-clear bonus
+    uiScore.innerText = score;
+    showLevelUpToast();
+    buildLevel(level);
+}
+
+function showLevelUpToast() {
+    levelUpToast.classList.add('active');
+    setTimeout(() => levelUpToast.classList.remove('active'), 1400);
+}
+
+function createBurst(x, y, color) {
+    for(let i=0; i<14; i++) {
+        particles.push({
+            x: x, y: y,
+            vx: (Math.random()-0.5)*220,
+            vy: (Math.random()-0.5)*220,
+            life: 1.0,
+            color: color || '#4ADE80'
+        });
+    }
+}
+
+function addFloatingText(x, y, text, color) {
+    floatingTexts.push({x, y, text, color, life: 1.0});
+}
+
+/* ===================== SLAP MECHANIC ===================== */
+
+function triggerSlap() {
+    if(gameState !== 'PLAYING') return;
+    gameState = 'SLAPPED';
+    slapTimer = 1.8;
+    screenShake = 26;
+    slapHandScale = 0;
+    slapText.classList.add('active');
+    slapSub.classList.add('active');
+    slapFlash.style.transition = 'opacity 0.05s';
+    slapFlash.style.opacity = '0.55';
+    setTimeout(() => {
+        slapFlash.style.transition = 'opacity 0.4s';
+        slapFlash.style.opacity = '0';
+    }, 60);
+}
+
+/* ===================== MAIN UPDATE LOOP ===================== */
+
+function update(dt) {
+    globalTime += dt;
+
+    if(gameState === 'PLAYING') {
+        player.update(dt);
+
+        for(let item of items) {
+            item.update(dt);
+            if(!item.collected) {
+                let dist = Math.hypot(player.x - item.x, player.y - item.y);
+                if(dist < player.radius + 14) {
+                    item.collected = true;
+                    const pts = 100;
+                    score += pts;
+                    uiScore.innerText = score;
+                    createBurst(item.x, item.y, '#FFD23F');
+                    addFloatingText(item.x, item.y - 10, '+'+pts, '#FFD23F');
+                }
+            }
+        }
+
+        if(items.filter(i => !i.collected).length === 0) {
+            nextLevel();
+            return;
+        }
+
+        for(let e of enemies) {
+            const caught = e.update(dt, player);
+            if(caught) {
+                triggerSlap();
+                return;
+            }
+        }
+
+        for(let i=floatingTexts.length-1;i>=0;i--) {
+            floatingTexts[i].y -= dt * 30;
+            floatingTexts[i].life -= dt * 1.2;
+            if(floatingTexts[i].life <= 0) floatingTexts.splice(i,1);
+        }
+
+    } else if (gameState === 'SLAPPED') {
+        slapTimer -= dt;
+        if(slapHandScale < 1) slapHandScale += dt * 6;
+        if(slapTimer <= 0) {
+            gameState = 'PLAYING';
+            slapText.classList.remove('active');
+            slapSub.classList.remove('active');
+            restartCurrentLevel();
+        }
+    }
+
+    for(let i=particles.length-1; i>=0; i--) {
+        let p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.94; p.vy *= 0.94;
+        p.life -= dt * 2;
+        if(p.life <= 0) particles.splice(i, 1);
+    }
+
+    if(gameState === 'PLAYING' || gameState === 'SLAPPED') {
+        let targetCamX = player.x - W/2;
+        let targetCamY = player.y - H/2;
+        const hudSafeTop = 100; // keep player visually clear of the score/hearts HUD
+        const maxCamX = Math.max(0, mapW - W);
+        const maxCamY = Math.max(-hudSafeTop, mapH - H);
+        targetCamX = Math.max(0, Math.min(targetCamX, maxCamX));
+        targetCamY = Math.max(-hudSafeTop, Math.min(targetCamY, maxCamY));
+        camera.x += (targetCamX - camera.x) * 8 * dt;
+        camera.y += (targetCamY - camera.y) * 8 * dt;
+    }
+
+    if(screenShake > 0) screenShake *= 0.88;
+    if(screenShake < 0.5) screenShake = 0;
+}
+
+/* ===================== RENDERING ===================== */
+
+function drawProceduralHand(ctx) {
+    ctx.fillStyle = '#FCA5A5';
+    ctx.strokeStyle = '#B91C1C';
+    ctx.lineWidth = 4;
+
+    ctx.beginPath();
+    ctx.roundRect(-40, -40, 80, 90, 10);
+    ctx.roundRect(-45, -100, 20, 70, 10);
+    ctx.roundRect(-20, -120, 22, 90, 10);
+    ctx.roundRect(5, -130, 22, 100, 10);
+    ctx.roundRect(30, -110, 22, 80, 10);
+    ctx.save();
+    ctx.translate(40, -10);
+    ctx.rotate(Math.PI/4);
+    ctx.roundRect(0, -50, 22, 60, 10);
+    ctx.restore();
+
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FFF';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-60, 20); ctx.lineTo(-80, 60);
+    ctx.moveTo(60, 20); ctx.lineTo(80, 60);
+    ctx.moveTo(0, 60); ctx.lineTo(0, 100);
+    ctx.stroke();
+}
+
+function render() {
+    ctx.fillStyle = '#060A14';
+    ctx.fillRect(0, 0, W, H);
+
+    if(gameState === 'MENU') return;
+
+    ctx.save();
+    let sx = (Math.random() - 0.5) * screenShake;
+    let sy = (Math.random() - 0.5) * screenShake;
+    ctx.translate(-camera.x + sx, -camera.y + sy);
+
+    // Visible tile range for perf on large mazes
+    const startCol = Math.max(0, Math.floor(camera.x / tileSize) - 1);
+    const endCol = Math.min(mapGrid[0].length, Math.ceil((camera.x + W) / tileSize) + 1);
+    const startRow = Math.max(0, Math.floor(camera.y / tileSize) - 1);
+    const endRow = Math.min(mapGrid.length, Math.ceil((camera.y + H) / tileSize) + 1);
+
+    for(let r=startRow; r<endRow; r++) {
+        for(let c=startCol; c<endCol; c++) {
+            if(mapGrid[r][c] === 1) {
+                ctx.fillStyle = '#11151F';
+                ctx.fillRect(c*tileSize, r*tileSize, tileSize, tileSize);
+                ctx.strokeStyle = '#1E2433';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(c*tileSize+1, r*tileSize+1, tileSize-2, tileSize-2);
+                // top highlight for subtle 3d feel
+                ctx.fillStyle = 'rgba(255,255,255,0.03)';
+                ctx.fillRect(c*tileSize, r*tileSize, tileSize, 4);
+            } else {
+                ctx.fillStyle = ((r+c)%2===0) ? '#0A0F1C' : '#0D1321';
+                ctx.fillRect(c*tileSize, r*tileSize, tileSize, tileSize);
+            }
+        }
+    }
+
+    let t = globalTime;
+    for(let item of items) item.draw(ctx, t);
+
+    for(let e of enemies) e.drawVision(ctx);
+    for(let e of enemies) e.draw(ctx);
+    player.draw(ctx);
+
+    for(let ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.fillStyle = ft.color;
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+    }
+
+    for(let p of particles) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+    }
+
+    ctx.restore();
+
+    // Lighting overlay
+    lightCtx.setTransform(DPR,0,0,DPR,0,0);
+    lightCtx.globalCompositeOperation = 'source-over';
+    lightCtx.fillStyle = 'rgba(2, 5, 10, 0.90)';
+    lightCtx.fillRect(0, 0, W, H);
+    lightCtx.globalCompositeOperation = 'destination-out';
+
+    function drawLight(lx, ly, radius, intensity) {
+        let screenX = lx - camera.x + sx;
+        let screenY = ly - camera.y + sy;
+        if(screenX < -radius || screenX > W+radius || screenY < -radius || screenY > H+radius) return;
+        let grad = lightCtx.createRadialGradient(screenX, screenY, 0, screenX, screenY, radius);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${intensity})`);
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        lightCtx.fillStyle = grad;
+        lightCtx.beginPath();
+        lightCtx.arc(screenX, screenY, radius, 0, Math.PI*2);
+        lightCtx.fill();
+    }
+
+    drawLight(player.x, player.y, 190, 0.85);
+    for(let item of items) if(!item.collected) drawLight(item.x, item.y, 75, 0.35);
+    for(let e of enemies) drawLight(e.x, e.y, 95, 0.45);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(lightCanvas, 0, 0, W, H);
+
+    if(gameState === 'SLAPPED' && slapHandScale > 0) {
+        ctx.save();
+        ctx.translate(W/2, H/2);
+        ctx.scale(slapHandScale * 3, slapHandScale * 3);
+        ctx.rotate(Math.sin(slapTimer * 20) * 0.1);
+        drawProceduralHand(ctx);
+        ctx.restore();
+
+        ctx.fillStyle = `rgba(255, 0, 0, ${Math.max(0, slapTimer - 1.3)})`;
+        ctx.fillRect(0, 0, W, H);
+    }
+}
+
+/* ===================== LOOP ===================== */
+
+function loop(timestamp) {
+    let dt = (timestamp - lastTime) / 1000;
+    if(dt > 0.1) dt = 0.1;
+    if(isNaN(dt) || dt < 0) dt = 0;
+    lastTime = timestamp;
+
+    if(gameState !== 'PAUSED' && gameState !== 'MENU') {
+        update(dt);
+    }
+    render();
+
+    requestAnimationFrame(loop);
+}
+
+/* ===================== MENU / PAUSE WIRING ===================== */
+
+function startGame() {
+    startScreen.style.display = 'none';
+    score = 0;
+    level = 1;
+    uiScore.innerText = score;
+    buildLevel(level);
+    gameState = 'PLAYING';
+}
+
+function togglePause() {
+    if(gameState === 'PLAYING') {
+        gameState = 'PAUSED';
+        pauseOverlay.style.display = 'flex';
+        document.getElementById('pause-score').innerText = score;
+        document.getElementById('pause-level').innerText = level;
+    } else if(gameState === 'PAUSED') {
+        gameState = 'PLAYING';
+        pauseOverlay.style.display = 'none';
+    }
+}
+
+playBtn.addEventListener('click', startGame);
+playBtn.addEventListener('touchend', (e) => { e.preventDefault(); startGame(); });
+
+pauseBtn.addEventListener('click', togglePause);
+resumeBtn.addEventListener('click', togglePause);
+restartFromPauseBtn.addEventListener('click', () => {
+    pauseOverlay.style.display = 'none';
+    startScreen.style.display = 'flex';
+    gameState = 'MENU';
+});
+
+/* ===================== MENU PREVIEW SPRITES ===================== */
+(function renderMenuPreviews() {
+    const pCanvas = document.getElementById('preview-player');
+    const pCtx = pCanvas.getContext('2d');
+    pCtx.imageSmoothingEnabled = false;
+    const eCanvas = document.getElementById('preview-enemy');
+    const eCtx = eCanvas.getContext('2d');
+    eCtx.imageSmoothingEnabled = false;
+    const enemySheet = enemySheetsCache[0];
+
+    function animate() {
+        pCtx.clearRect(0,0,64,64);
+        eCtx.clearRect(0,0,64,64);
+        const frame = Math.floor(Date.now()/300) % 2;
+        drawSprite(pCtx, playerSheets, 'down', frame, 32, 36, 4.6, false);
+        drawSprite(eCtx, enemySheet, 'down', frame, 32, 36, 4.6, false);
+        requestAnimationFrame(animate);
+    }
+    animate();
+})();
+
+/* ===================== KICKOFF ===================== */
+requestAnimationFrame((timestamp) => {
+    lastTime = timestamp;
+    loop(timestamp);
+});
+
+</script>
+</body>
+</html>
